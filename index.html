@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>Emotion App</title>
+        <link rel="stylesheet" href="style.css">
+    </head>
+    <body>
+        <button id="startBtn">Bắt đầu</button>
+
+        <div id="main">
+            <div id="container">
+                <img id="video" src="">
+                <div id="probs-panel">
+                    <button id="showProbBtn">Hiển thị xác suất</button>
+
+                    <div id="probs" style="display:none"></div>
+                    <button id="hideProbBtn" style="display:none;">Tắt xác suất</button>
+                </div>
+            </div>
+            <button id="stopBtn" style="display:none;">Dừng</button>
+        </div>
+
+        <script>
+            const labels = [
+                "Ngạc nhiên","Sợ hãi","Ghê tởm",
+                "Vui vẻ","Buồn bã","Tức giận","Bình thường"
+            ]
+
+            let intervalId = null
+            let showingProbs = false
+
+            document.getElementById("showProbBtn").onclick = () => {
+                showingProbs = true
+                document.getElementById("showProbBtn").style.display = "none"
+                document.getElementById("probs").style.display = "flex"
+                document.getElementById("probs").style.flexDirection = "column"
+                document.getElementById("hideProbBtn").style.display = "block"
+            }
+
+            document.getElementById("hideProbBtn").onclick = () => {
+                showingProbs = false
+                document.getElementById("showProbBtn").style.display = "block"
+                document.getElementById("probs").style.display = "none"
+                document.getElementById("hideProbBtn").style.display = "none"
+            }
+
+            document.getElementById("startBtn").onclick = async () => {
+                try {
+                    if (intervalId) {
+                        clearInterval(intervalId)
+                        intervalId = null
+                    }
+
+                    await fetch("http://127.0.0.1:8000/start_camera", {
+                        method: "POST"
+                    })
+
+                    // Add small delay to ensure backend is ready
+                    await new Promise(resolve => setTimeout(resolve, 500))
+
+                    document.getElementById("startBtn").style.display = "none"
+                    document.getElementById("main").style.display = "flex"
+                    document.getElementById("stopBtn").style.display = "flex"
+
+                    const video = document.getElementById("video")
+                    video.src = ""
+                    video.removeAttribute("src")
+                    document.getElementById("video").src = `http://127.0.0.1:8000/video?t=${Date.now()}`
+
+                    intervalId = setInterval(updateProbs, 1000)
+
+                } catch (err) {
+                    console.error("Không thể bật camera:", err)
+                }
+            }
+
+            document.getElementById("stopBtn").onclick = async () => {
+                try {
+                    if (intervalId) {
+                        clearInterval(intervalId)
+                        intervalId = null
+                    }
+
+                    const video = document.getElementById("video")
+                    video.src = ""
+                    video.removeAttribute("src")
+
+                    await fetch("http://127.0.0.1:8000/stop_camera", {
+                        method: "POST"
+                    })
+
+                    showingProbs = false
+                    document.getElementById("probs").innerHTML = ""
+                    document.getElementById("probs").style.display = "none"
+                    document.getElementById("showProbBtn").style.display = "block"
+                    document.getElementById("hideProbBtn").style.display = "none"
+                    
+                    document.getElementById("stopBtn").style.display = "none"
+                    document.getElementById("main").style.display = "none"
+                    document.getElementById("probs").innerHTML = ""
+
+                    // Add delay to allow backend to properly cleanup
+                    await new Promise(resolve => setTimeout(resolve, 500))
+                    
+                    document.getElementById("startBtn").style.display = "inline-block"
+
+                } catch (err) {
+                    console.error("Không thể tắt camera:", err)
+                }
+            }
+
+            async function updateProbs() {
+                try {
+                    const res = await fetch("http://127.0.0.1:8000/probs", {cache: 'no-store'})
+                    if (!res.ok) return
+                    const data = await res.json()
+
+                    if (!data.probs || data.probs.length === 0 || !data.probs[0] || data.probs[0].length === 0) return
+
+                    let arr = data.probs[0].map((p, i) => ({
+                        label: labels[i] || `class_${i}`,
+                        prob: Number(p) || 0
+                    }))
+
+                    arr.sort((a, b) => b.prob - a.prob)
+
+                    const container = document.getElementById("probs")
+                    container.innerHTML = ""
+
+                    arr.forEach((item, idx) => {
+                        const div = document.createElement("div")
+                        div.className = "prob"
+                        if (idx === 0) div.classList.add("top")
+                        div.innerText = `${item.label}: ${(item.prob * 100).toFixed(1)}%`
+                        container.appendChild(div)
+                    })
+
+                } catch (err) {
+                    console.error("Error in updateProbs:", err)
+                }
+            }
+        </script>
+    </body>
+</html>
